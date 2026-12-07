@@ -1,0 +1,15 @@
+# Build output (Scripts/build.sh and SwiftPM)
+Build/
+.build/
+.swiftpm/
+
+# Xcode user state
+xcuserdata/
+*.xcuserstate
+
+# Python caches from Scripts/
+__pycache__/
+*.pyc
+
+# macOS
+.DS_Store
