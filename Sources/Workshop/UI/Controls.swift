@@ -125,10 +125,11 @@ struct ParameterRow: View {
     @FocusState private var fieldFocused: Bool
 
     var body: some View {
-        let value = store.value(parameter), available = parameter.isAvailable(in:store.parameterDesign)
+        let design = store.parameterDesign
+        let value = store.value(parameter), available = parameter.isAvailable(in:design)
         VStack(alignment:.leading,spacing:6) {
             HStack(alignment:.firstTextBaseline) {
-                Text(parameter.title).font(.system(size:12)).foregroundColor(Theme.secondary)
+                Text(parameter.title(in:design)).font(.system(size:12)).foregroundColor(Theme.secondary)
                 Spacer(minLength:8)
                 if parameter.kind == .number || parameter.kind == .count {
                     if editing {
@@ -147,7 +148,7 @@ struct ParameterRow: View {
                 }
             }
             switch parameter.kind {
-            case .number, .count: ValueSlider(parameter:parameter,value:value) { store.set(parameter,$0) }
+            case .number, .count: ValueSlider(parameter:parameter,range:parameter.range(in:design),value:value) { store.set(parameter,$0) }
             case .choice: ChoiceCycler(parameter:parameter,value:value) { store.set(parameter,$0) }
             case .toggle: HStack { Text(parameter.text(value)).font(.system(size:12,weight:.semibold)).foregroundColor(Theme.text); Spacer(); Switch(on:value >= 0.5) { store.set(parameter,$0 ? 1 : 0) } }
             }
@@ -171,12 +172,14 @@ struct ParameterRow: View {
 /// A slim slider that snaps to the parameter's step. Counts with few values show their stops.
 struct ValueSlider: View {
     let parameter: Parameter
+    /// The limits the design allows just now, inside the parameter's widest range.
+    let range: ClosedRange<Double>
     let value: Double
     let set: (Double) -> Void
     @State private var hovering = false
     var body: some View {
         GeometryReader { geo in
-            let w = geo.size.width, r = parameter.range
+            let w = geo.size.width, r = range
             let f = CGFloat((value-r.lowerBound)/max(1e-9,r.upperBound-r.lowerBound))
             let stops = Int(((r.upperBound-r.lowerBound)/parameter.step).rounded())
             ZStack(alignment:.leading) {

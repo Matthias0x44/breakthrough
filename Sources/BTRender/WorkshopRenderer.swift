@@ -30,7 +30,7 @@ public final class WorkshopRenderer {
     private let lamps: [V3]
     private let meshes: MeshStore
     private let casters, emitters: (buffer: MTLBuffer?, draws: [InstancedDraw])
-    public enum BenchPart: Int, CaseIterable { case runningGear, body }
+    public enum BenchPart: Int, CaseIterable { case runningGear, body, engine, drivetrain, shaft }
     private var bench: [BenchPart: MeshStore] = [:]
     private let benchInstance: MTLBuffer?
     private let benchDraw = [InstancedDraw(mesh:0,offset:0,count:1)]

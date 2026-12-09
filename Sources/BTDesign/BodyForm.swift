@@ -7,6 +7,9 @@ public struct FormSection: Codable, Equatable {
     public init() {}
 }
 public struct BodyForm: Codable, Equatable {
+    public var grid: PanelGrid?
+    public var innerBeltWidth:Double?
+    public var shoulderHeight:Double?
     public var foot = FormSection(), belt = FormSection(), crown = FormSection()
     public init() {}
     public subscript(_ level: Int) -> FormSection {

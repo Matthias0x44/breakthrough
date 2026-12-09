@@ -5,10 +5,11 @@ public struct RoofDeck {
     public let rear, front, halfWidth, height: Double
     public init(_ h: Hull) {
         let crown = h.form?.crown ?? FormSection()
-        rear = -h.length * 0.46 * crown.rear
+        let inset = h.form?.grid.map { $0.insets(rows:[$0.rows.count-1]) } ?? (rear:0,front:0,side:0)
+        rear = inset.rear*h.length/2 - h.length * 0.46 * crown.rear
         let slope = h.height * 0.46 * tan(min(75,max(0,h.upperGlacis.angle)) * .pi / 180)
-        front = (h.length * 0.5 - min(h.length * 0.32,max(0.06,slope))) * crown.front
-        halfWidth = h.width * 0.49 * crown.width
+        front = (h.length * 0.5 - min(h.length * 0.32,max(0.06,slope))) * crown.front - inset.front*h.length/2
+        halfWidth = h.upperWidth * 0.49 * crown.width - inset.side*h.width/2
         height = h.groundClearance+h.height
     }
     public static let rim = 0.06
@@ -29,8 +30,24 @@ public extension TurretRing {
 }
 
 public extension VehicleDesign {
-    var lowerHullHalfWidth: Double { max(0.26,min(hull.width*0.40,runningGear.trackOffset-runningGear.trackWidth/2-0.035)) }
-    var mountCount: Int { 1+additionalTurrets.count }
+    /// The Hull slider reads the widest modelled tub station, including face and edge edits.
+    var tubWidth:Double {
+        get {2*trackHullHalfWidth}
+        set {hull.width *= newValue/max(0.001,2*trackHullHalfWidth)}
+    }
+    var stockTubWidth: Double {hull.width/2}
+    var lowerHullHalfWidth: Double {stockTubWidth*(hull.form?.innerBeltWidth ?? 1)}
+    var tubFloorWidth: Double {stockTubWidth*0.88*(hull.form?.foot.width ?? 1)}
+    var shoulderFraction: Double {hull.form?.shoulderHeight ?? 0.54}
+    var sponsonOverhang: Double {
+        get { hull.overhang ?? 0 }
+        set { hull.overhang = newValue }
+    }
+    var shelfHeight: Double {
+        get { shoulderFraction*hull.height }
+        set { var f=hull.form ?? BodyForm(); f.shoulderHeight=min(0.85,max(0.20,newValue/hull.height)); hull.form=f }
+    }
+    var mountCount: Int { hasPrimaryMount ? 1+additionalTurrets.count : 0 }
     subscript(mount i: Int) -> Turret {
         get { i == 0 ? turret : additionalTurrets[i-1] }
         set { if i == 0 { turret = newValue } else { additionalTurrets[i-1] = newValue } }
@@ -94,7 +111,12 @@ public extension VehicleDesign {
         guard best>=0.9 else { return false }
         var mount = Turret()
         mount.ring.center=center; mount.ring.diameter=floor(best*100)/100
-        additionalTurrets.append(mount); return true
+        if hasPrimaryMount { additionalTurrets.append(mount) }
+        else {
+            if deck.maxDiameter(at:.zero) >= mount.ring.diameter { mount.ring.center = .zero }
+            turret=mount; hasPrimaryMount=true
+        }
+        return true
     }
 }
 

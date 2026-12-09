@@ -266,6 +266,12 @@ struct PartCard: View {
 
 struct ParametersPanel: View {
     @ObservedObject var store: WorkshopStore
+    /// The picked face or edge's name, with how many more are selected.
+    private var formTitle: String? {
+        let faces = store.activeFormFaces
+        guard let first = faces.first else { return nil }
+        return faces.count == 1 ? first.name : first.name+" and \(faces.count-1) more"
+    }
 
     var body: some View {
         VStack(alignment:.leading,spacing:0) {
@@ -291,21 +297,40 @@ struct ParametersPanel: View {
                 .padding(.horizontal,10).padding(.top,8)
             }
             VStack(alignment:.leading,spacing:1) {
-                Text(store.activeFormFace?.name ?? store.component.title).font(.system(size:16,weight:.semibold)).foregroundColor(Theme.text)
+                Text(formTitle ?? (store.component == .engine ? store.design.powertrain.engine.designation : store.component.title))
+                    .font(.system(size:16,weight:.semibold)).foregroundColor(Theme.text)
                 Text(store.activeFormFace != nil ? store.area.title+" modelling" : (store.area.components.count > 1 ? store.area.title : " ")).font(.system(size:11)).foregroundColor(Theme.tertiary)
             }
             .padding(.horizontal,14).padding(.top,10).padding(.bottom,4)
             ScrollView {
+                // A part of the train that is not in the hull shows only the offer to fit it.
+                let train = EngineTool.train.contains(store.component)
+                let fitted = !train || store.design.powertrain.isFitted(store.component)
                 VStack(alignment:.leading,spacing:14) {
-                    if let face=store.activeFormFace { FormAdjustment(face:face,store:store) }
-                    if store.area == .turret { TurretTools(store:store) }
-                    ForEach(ParameterCatalog.groups(for:store.component)) { group in
-                        VStack(alignment:.leading,spacing:2) {
-                            SectionLabel(group.title).padding(.bottom,2)
-                            ForEach(group.parameters) { p in ParameterRow(parameter:p,store:store) }
+                    if train { TrainPartCard(store:store) }
+                    if train && fitted { ShaftRoutePanel(store:store) }
+                    if fitted {
+                        let faces=store.activeFormFaces
+                        if !faces.isEmpty { FormAdjustment(faces:faces,store:store) }
+                        if store.area == .turret { TurretTools(store:store) }
+                        if store.component == .engine { EngineTemplateMenu(store:store) }
+                        if store.area != .turret || store.design.mountCount>0 {
+                            ForEach(ParameterCatalog.groups(for:store.component).filter { g in
+                                g.parameters.contains { !$0.hidesWhenUnavailable || $0.isAvailable(in:store.parameterDesign) }
+                            }) { group in
+                                VStack(alignment:.leading,spacing:2) {
+                                    SectionLabel(group.title).padding(.bottom,2)
+                                    ForEach(group.parameters.filter { !$0.hidesWhenUnavailable || $0.isAvailable(in:store.parameterDesign) }) { p in
+                                        ParameterRow(parameter:p,store:store)
+                                    }
+                                }
+                            }
+                            if store.component == .engine {
+                                EngineCurveCard(engine:store.design.powertrain.engine,saved:store.baseline.powertrain.engine)
+                            }
+                            ReadoutCard(readouts:Readouts.of(store.component,store.parameterDesign))
                         }
                     }
-                    ReadoutCard(readouts:Readouts.of(store.component,store.parameterDesign))
                 }
                 .padding(.horizontal,14).padding(.top,6).padding(.bottom,14)
             }

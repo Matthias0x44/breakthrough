@@ -2,7 +2,7 @@ import Foundation
 
 /// The saved form of a design: a small JSON envelope with a format number for later migrations.
 public enum DesignArchive {
-    public static let format = 3
+    public static let format = 9
     struct Envelope: Codable { let format: Int; let saved: Date; let design: VehicleDesign }
 
     public static func encode(_ design: VehicleDesign,saved: Date = Date()) throws -> Data {

@@ -17,7 +17,7 @@ public struct Vertex {
 /// Material families. Raw values are read by the shaders, so append new cases only.
 public enum Surface: Int { case metal, ground, wood, concrete, enamel, lamp, rubber, foliage, rangeSign, turretPlate, castArmor, bareSteel, polishedSteel, trackSteel, canvas, glass, grass,
     // Workshop: floor slab, floor marking paint, hazard stripes, corrugated cladding, daylight openings, painted steelwork.
-    slab, floorPaint, hazard, cladding, daylight, paintedSteel
+    slab, floorPaint, hazard, cladding, daylight, paintedSteel, blackenedSteel, shoeSteel
     public var hasEdgeWear: Bool {
         switch self {
         case .metal, .castArmor, .concrete, .rangeSign, .turretPlate, .paintedSteel: return true

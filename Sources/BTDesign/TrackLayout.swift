@@ -15,11 +15,11 @@ public struct TrackLayout {
         wheelCount = min(12,max(3,g.roadWheels))
         rollerCount = min(6,max(0,g.returnRollers))
         width = Float(g.trackWidth)
-        offset = max(Float(g.trackOffset),Float(d.lowerHullHalfWidth) + width/2 + 0.025)
+        offset = Float(d.trackHullHalfWidth + max(0.025,g.trackClearance)) + width/2
         let requestedPitch = Float(g.linkPitch)
         innerDepth = min(0.024,requestedPitch*0.13)
         outerDepth = min(0.044,requestedPitch*0.25)
-        let ceiling = Float(d.hull.groundClearance+d.hull.height*0.54) - outerDepth - 0.026
+        let ceiling = Float(d.hull.groundClearance+d.hull.height*d.shoulderFraction) - outerDepth - 0.026
         pitchRadius = min(Float(d.powertrain.finalDrive.sprocketDiameter/2),(ceiling-outerDepth-0.025)/2)
         teeth = max(6,Int((2 * .pi*pitchRadius/requestedPitch).rounded()))
         pitch = 2 * .pi*pitchRadius/Float(teeth)

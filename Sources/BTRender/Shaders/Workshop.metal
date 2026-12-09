@@ -79,8 +79,10 @@ fragment float4 workshopFragment(World in [[stage_in]],constant WorkshopFrame &f
         case 3: tile=Cement; repeats=.57; break;
         case 6: tile=Tire; repeats=1.18; break;
         case 10: tile=Casting; break;
+        case 23: // Blackened wheel and suspension steel
         case 11: tile=Fitting; repeats=1.18; break;
         case 12: tile=Contact; repeats=1.18; break;
+        case 24: // Cast shoe and connector steel
         case 13: tile=Tread; break;
         case 14: tile=Fabric; break;
         case 17: case 18: case 19: tile=FloorSlab; repeats=.45; break;
@@ -140,6 +142,16 @@ fragment float4 workshopFragment(World in [[stage_in]],constant WorkshopFrame &f
         n=finish.normal;
     } else if(mat==2){
         albedo=finish.color*(in.pigment.rgb/float3(.5,.38,.24))*(.75+.35*patina); n=finish.normal;
+    } else if(mat==23 || mat==24){
+        // Keep the machined grain and cast pits; the mesh sets the underlying steel colour.
+        float shoe=mat==24 ? 1. : 0.;
+        float micro=clamp(detail,.42,1.72);
+        albedo=paint*mix(1.,micro,mix(.33,.62,shoe));
+        float oxide=shoe*(1.-finish.metalness)*(1.-cavity);
+        albedo=mix(albedo,float3(.085,.063,.047),oxide*.50);
+        roughness=clamp(finish.roughness*.62+mix(.16,.23,shoe),.31,.79);
+        metalness=mix(.49,.84,finish.metalness)*(1.-.45*oxide);
+        n=normalize(mix(faceNormal,finish.normal,mix(.50,.72,shoe)));
     } else if(mat==6 || mat==11 || mat==12 || mat==13 || mat==14){
         albedo=finish.color*(mat==6?1.:(.8+.4*patina)); n=finish.normal;
     } else {

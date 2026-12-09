@@ -30,20 +30,12 @@ public enum Readouts {
                         warning:overlap ? "Wheel diameter is limited by the available spacing." : nil),
                 Readout("Fitted wheel diameter",format(Double(fit.roadRadius)*2000,0)+" mm"),
                 Readout("Track gauge",format(Double(fit.offset)*2,2)+" m"),
-                Readout("Width over tracks",format(Double(fit.offset*2+fit.width),2)+" m",
-                        warning:g.trackOffset-g.trackWidth/2 < d.lowerHullHalfWidth ? "Track offset increased to clear the hull side." : nil),
+                Readout("Width over tracks",format(Double(fit.offset*2+fit.width),2)+" m"),
                 Readout("Drive teeth","\(fit.teeth) per crown"),
                 Readout("Track links","\(fit.links) per side · "+format(Double(fit.pitch)*1000,0)+" mm pitch"),
             ]
         case .sponsons:
-            guard d.sponsons.enabled else { return [Readout("Armament sponsons","None fitted")] }
-            let s = d.sponsons
-            let outside = d.hull.width/2+s.protrusion, track = d.runningGear.trackOffset+d.runningGear.trackWidth/2
-            return [
-                Readout("Width over sponsons",format(max(outside*2,widthOverTracks(d)),2)+" m"),
-                Readout("Clearance over track",format((outside > track ? 0 : track-outside)*1000,0)+" mm"),
-                Readout("Sponson faces",format(s.armour,0)+" mm × \(s.sides.count)"),
-            ]
+            return [Readout("Width at shelves",format(d.hull.upperWidth*(d.hull.form?.belt.width ?? 1),2)+" m")]
         case .turretRing:
             let margin = ringMargin(d)
             return [
@@ -57,32 +49,9 @@ public enum Readouts {
                 Readout("Crew in turret","\(d.turret.basket.crew) of \(d.turret.basket.crew+2)"),
             ]
         case .engine:
-            let e = d.powertrain.engine
-            return [
-                Readout("Specific output",format(e.power/e.displacement,1)+" hp/L"),
-                Readout("Torque at rated speed",format(engineTorque(d),0)+" N·m"),
-                Readout("Per cylinder",format(e.displacement/Double(e.cylinders),2)+" L"),
-            ]
-        case .clutch:
-            let margin = clutchMargin(d)
-            return [Readout("Torque margin",format(margin,2)+" ×",warning:margin < 1.1 ? "The clutch will slip at full power." : nil)]
-        case .gearbox:
-            let g = d.powertrain.gearbox
-            return [
-                Readout("Gear spread",format(g.firstRatio/g.topRatio,2)+" : 1"),
-                Readout("Step between gears",g.forwardGears > 1 ? format(pow(g.firstRatio/g.topRatio,1/Double(g.forwardGears-1)),2)+" ×" : "—"),
-            ]
-        case .steering:
-            let s = d.powertrain.steering
-            return [
-                Readout("Turn radius to gauge",format(s.fixedRadius/(d.runningGear.trackOffset*2),1)+" ×"),
-                Readout("Pivot turn",s.neutralSteer ? "Neutral steer" : "Brake one track"),
-            ]
-        case .finalDrive:
-            return [
-                Readout("Top speed",format(topSpeed(d),1)+" km/h"),
-                Readout("Tractive effort, first",format(tractiveEffort(d)/1000,1)+" kN"),
-            ]
+            return connectionRows(.engine,d)+engineRows(d)
+        case .gearbox, .steering, .finalDrive:
+            return connectionRows(component,d)+drivetrainRows(component,d)
         default: return []
         }
     }
@@ -98,24 +67,84 @@ public enum Readouts {
     public static func trackLinks(_ d: VehicleDesign) -> Int {
         TrackLayout(d).links
     }
-    public static func ringMargin(_ d: VehicleDesign) -> Double { d.hull.width-d.turret.ring.diameter }
+    public static func ringMargin(_ d: VehicleDesign) -> Double { RoofDeck(d.hull).maxDiameter(at:d.turret.ring.center)-d.turret.ring.diameter }
     public static func basketClearance(_ d: VehicleDesign) -> Double { d.hull.height-d.turret.basket.depth-d.hull.floor.thickness/1000 }
     /// Newton metres at the rated speed.
-    public static func engineTorque(_ d: VehicleDesign) -> Double {
-        let e = d.powertrain.engine
-        return e.power*745.7/(e.ratedSpeed*2 * .pi/60)
-    }
-    public static func clutchMargin(_ d: VehicleDesign) -> Double { d.powertrain.clutch.torqueCapacity/engineTorque(d) }
-    /// Kilometres an hour in top gear at the rated speed, ignoring slip and resistance.
-    public static func topSpeed(_ d: VehicleDesign) -> Double {
-        let p = d.powertrain
-        return p.engine.ratedSpeed/60 * .pi*p.finalDrive.sprocketDiameter/(p.gearbox.topRatio*p.finalDrive.ratio)*3.6
-    }
-    /// Newtons at the sprocket rim in first gear, at 85 % transmission efficiency.
-    public static func tractiveEffort(_ d: VehicleDesign) -> Double {
-        let p = d.powertrain
-        return engineTorque(d)*p.gearbox.firstRatio*p.finalDrive.ratio*0.85/(p.finalDrive.sprocketDiameter/2)
-    }
+    public static func engineTorque(_ d: VehicleDesign) -> Double { EnginePerformance(d.powertrain.engine).rated.torque }
+    /// Clutch capacity over the engine's peak torque.
+    public static func clutchMargin(_ d: VehicleDesign) -> Double { DrivetrainPerformance(d).clutchMargin }
+    /// Kilometres an hour in top gear at the rated speed, ignoring resistance.
+    public static func topSpeed(_ d: VehicleDesign) -> Double { DrivetrainPerformance(d).speeds.last ?? 0 }
+    /// Newtons at both sprocket rims in first gear at the torque peak, after the train's losses.
+    public static func tractiveEffort(_ d: VehicleDesign) -> Double { DrivetrainPerformance(d).tractiveEffort }
 
     static func format(_ v: Double,_ decimals: Int) -> String { String(format:"%.\(decimals)f",v) }
+    public static func grouped(_ v: Double) -> String { Int(v.rounded()).formatted() }
+
+    static func engineRows(_ d: VehicleDesign) -> [Readout] {
+        let e = d.powertrain.engine, p = EnginePerformance(e), r = p.rated
+        let layout = d.engineLayout, box = layout.envelope, fit = d.engineFit()
+        var rows = [
+            Readout("Power",grouped(r.power)+" hp at "+grouped(r.rpm)+" rpm",
+                    warning:r.power < 50 ? "Friction eats almost everything this engine makes." : nil),
+            Readout("Torque",grouped(r.torque)+" N·m · peak "+grouped(p.peakTorque.torque)+" at "+grouped(p.peakTorque.rpm)),
+            Readout("Torque rise",format(p.torqueRise,2)+" ×",
+                    warning:p.torqueRise < 1.03 ? "Nothing in reserve below rated speed: it will lug and stall on slopes." : nil),
+        ]
+        if e.isPiston {
+            rows += [
+                Readout("Displacement","\(e.totalCylinders) cylinders · "+format(e.displacement,1)+" L · "+format(p.specificOutput,1)+" hp/L"),
+                Readout("Mean piston speed",format(r.pistonSpeed,1)+" m/s",
+                        warning:r.pistonSpeed > 13 ? "Rings and bores will wear out quickly at this speed." : nil),
+                Readout("Peak cylinder pressure",grouped(r.peakPressure)+" of "+grouped(e.block.pressureLimit)+" bar",
+                        warning:r.peakPressure > e.block.pressureLimit ? "More than the "+e.block.title.lowercased()+" block can hold: gaskets will blow." : nil),
+            ]
+            if let f = p.firing {
+                rows.append(Readout("Firing",f.isEven ? "Even, every "+grouped(f.ideal)+"°" : "Uneven, "+grouped(f.shortest)+"° to "+grouped(f.longest)+"°",
+                                    warning:f.spread > 0.6 ? "Cylinders fire in bunches: the crank and drive line take the blows." : nil))
+            }
+            rows.append(Readout("Balance",p.balanceTitle,warning:p.balance < 0.65 ? "It will shake its bearers loose and tire the crew." : nil))
+            if let k = p.knockMargin {
+                rows.append(Readout("Knock margin",(k >= 0 ? "+" : "−")+grouped(abs(k))+" octane",
+                                    warning:k < 0 ? "Knocks on this fuel: the timing is retarded and the pistons are at risk." : nil))
+            }
+        } else {
+            rows.append(Readout("Compressor delivery",format(r.peakPressure,1)+" bar · "+format(r.airFlow,1)+" kg/s"))
+            if let idle = p.idleFuel {
+                rows.append(Readout("Idling fuel",grouped(idle*100)+" % of full load",
+                                    warning:idle > 0.3 ? "Idles thirstily: it will drain its tanks standing still." : nil))
+            }
+        }
+        rows += [
+            Readout("Exhaust temperature",grouped(r.exhaustTemperature)+" °C",
+                    warning:e.isPiston && r.exhaustTemperature > 680 ? "Hot enough to burn the exhaust valves." : nil),
+            Readout("Exhaust",p.smoke.title,warning:p.smoke == .black ? "A black plume gives the tank away and fouls the engine." : nil),
+            Readout("Fuel use",grouped(r.specificFuel)+" g/kWh · "+grouped(r.fuelFlow/e.fuel.density)+" L/h"),
+        ]
+        if e.isPiston {
+            let fans = r.fanPower > 0.5 ? " · fans take "+grouped(r.fanPower*1.341)+" hp" : ""
+            rows.append(Readout(e.isAirCooled ? "Heat to cooling air" : "Heat to coolant",grouped(r.heatToCoolant)+" kW"+fans))
+        }
+        rows += [
+            Readout("Fire risk",p.fireRiskTitle,warning:p.fireRisk >= 0.7 ? "Petrol vapour: a hit in the engine bay will likely start a fire." : nil),
+            Readout("Dry mass",grouped(p.mass)+" kg · "+format(r.power/p.mass,2)+" hp/kg"),
+            Readout("Reliability",grouped(p.reliability*100)+" % · "+p.reliabilityTitle,
+                    warning:p.reliability < 0.6 ? p.concerns.first : nil),
+        ]
+        if p.hardToStart {
+            rows.append(Readout("Cold start","Needs heaters",warning:"Too little compression to start below freezing."))
+        }
+        rows.append(Readout("Envelope",format(box.max.y-box.min.y,2)+" × "+format(box.max.x-box.min.x,2)+" × "+format(box.max.z-box.min.z,2)+" m"))
+        let along = e.position, side = e.lateral
+        let alongText = abs(along) < 0.005 ? "Centred" : format(abs(along),2)+" m "+(along > 0 ? "forward" : "aft")
+        let sideText = abs(side) < 0.005 ? "on centreline" : format(abs(side),2)+" m off centre"
+        let place = alongText+" · "+sideText
+        rows.append(Readout("Placement",place,warning:fit.fitsFloor ? nil : "Too big for the hull floor."))
+        rows.append(Readout("Roof clearance",grouped(fit.roofClearance*1000)+" mm",
+                            warning:fit.roofClearance < 0 ? "The engine stands through the roof." : nil))
+        if !fit.fouledTurrets.isEmpty {
+            rows.append(Readout("Turret basket","Fouled",warning:"The engine is in the way of a turret basket."))
+        }
+        return rows
+    }
 }

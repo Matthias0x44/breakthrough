@@ -22,7 +22,6 @@ struct Glyph {
         case .turretRing: return ring
         case .turretBasket: return basket
         case .engine: return engine
-        case .clutch: return clutch
         case .gearbox: return gearbox
         case .steering: return steering
         case .finalDrive: return finalDrive
@@ -128,11 +127,6 @@ private let basket = glyph { s,faint,f,_ in
     s.arc(12,17.5,7,0,180)
     faint.arc(12,17.5,7,180,360)
     f.box(9,12,6,4,r:1); s.line((10,16),(10,19)); s.line((14,16),(14,19))
-}
-private let clutch = glyph { s,_,f,_ in
-    s.line((2,12),(22,12))
-    s.box(7.5,4,3,16,r:1); f.box(7.5,4,3,16,r:1)
-    s.box(13.5,4,3,16,r:1); f.box(13.5,4,3,16,r:1)
 }
 private let gearbox = glyph { s,_,f,_ in
     s.circle(9,9.5,5); s.ticks(9,9.5,5,6.8,count:10)
@@ -313,6 +307,40 @@ struct GlyphView: View {
             ctx.stroke(glyph.faint.applying(t),with:.color(color.opacity(0.4)),style:style)
             ctx.stroke(glyph.stroke.applying(t),with:.color(color),style:style)
             ctx.stroke(glyph.accent.applying(t),with:.color(accent),style:StrokeStyle(lineWidth:w*1.9,lineCap:.round,lineJoin:.round))
+        }
+    }
+}
+
+// MARK: Shaping
+
+/// A hull in plan, nose to the right, for the mirroring toggles.
+private let planOutline: [P] = [(3,7.5),(17.5,7.5),(21.5,10),(21.5,14),(17.5,16.5),(3,16.5)]
+extension Glyph {
+    /// Left and right copy each other across the centreline.
+    static let mirrorSides = glyph { s,faint,f,a in
+        s.poly(planOutline,closed:true); f.poly(planOutline,closed:true)
+        a.line((1.5,12),(23,12))
+        faint.line((10,9.5),(10,5)); faint.line((10,14.5),(10,19))
+    }
+    /// Front and rear copy each other across the middle.
+    static let mirrorEnds = glyph { s,faint,f,a in
+        s.poly(planOutline,closed:true); f.poly(planOutline,closed:true)
+        a.line((12,4.5),(12,19.5))
+        faint.line((8.5,12),(5,12)); faint.line((15.5,12),(19,12))
+    }
+    /// Each stock turret shape in side view, front to the right.
+    static func turretShape(_ shape: TurretShape) -> Glyph {
+        let profile: [P]
+        switch shape {
+        case .sloped: profile = [(2.5,17),(4.5,10),(15.5,10),(20,17)]
+        case .box: profile = [(3,17),(3,9),(19.5,9),(19.5,17)]
+        case .cast: profile = [(3.5,17),(3,13),(4.5,10),(7.5,8.2),(12,7.6),(16,8.6),(18.5,11),(19.5,14),(19,17)]
+        case .dome: profile = [(3,17),(2,15),(4,12.4),(8,10.8),(12,10.4),(16,10.9),(19.5,12.6),(21,15),(20,17)]
+        case .composite: profile = [(1.5,17),(1.5,11),(16,11),(21.5,12.5),(21.5,17)]
+        }
+        return glyph { s,faint,f,_ in
+            s.poly(profile,closed:true); f.poly(profile,closed:true)
+            faint.line((1,19),(23,19))
         }
     }
 }
